@@ -111,46 +111,57 @@ python main.py pr --model gemini-3.5-flash-lite --max-tokens 4096
 
 ## 7. 출력 예시
 
-### 커밋 메시지 (예시 — 실제 실행 후 교체)
+### 커밋 메시지 (실제 실행 결과)
 
 ```
-[INFO] Git status 수집 완료: 3개 파일 변경 감지
-[INFO] 변경 파일: main.py, ai_client.py, safe_mode.py
-[INFO] Git diff 수집 완료: 128줄
+$ python3 main.py commit
+[INFO] Git status 수집 완료: 6개 파일 변경 감지
+[INFO] 변경 파일: README.md, ai_client.py, git_collector.py 외 3개
+[INFO] Git diff 수집 완료: 1136줄
 [INFO] AI API 요청 중... (모델: gemini-3.5-flash-lite, temperature: 1.0, max_tokens: 2048)
 [INFO] AI API 호출 횟수: 1회
 [DONE] 커밋 메시지 생성 완료
 
 --- Commit Message ---
-feat: ...
+feat: CLI 도구 핵심 모듈 및 문서 추가
 
-- ...
-- ...
+- README.md, main.py, ai_client.py 등에 AI 기반 커밋/PR 생성 기능 구현
+- git_collector.py, message_rules.py, safe_mode.py 등 수집·규칙·보안 모듈 추가
 ----------------------
 ```
 
-### PR 초안 (예시 — 실제 실행 후 교체)
+### PR 초안 (실제 실행 결과)
 
 ```
+$ python3 main.py pr
 [INFO] 현재 브랜치: feature/commit-pr-generator
-[INFO] Git diff 수집 완료 (main...HEAD): 5개 파일, 340줄
-[INFO] 변경 파일: main.py, ai_client.py, safe_mode.py 외 2개
+[INFO] Git diff 수집 완료 (main...HEAD): 6개 파일, 1136줄
+[INFO] 변경 파일: README.md, ai_client.py, git_collector.py 외 3개
 [INFO] AI API 요청 중... (모델: gemini-3.5-flash-lite, temperature: 1.0, max_tokens: 2048)
 [INFO] AI API 호출 횟수: 1회
 [DONE] PR 초안 생성 완료
 
 --- PR Title ---
-feat: ...
+feat: AI 기반 커밋 메시지 및 PR 초안 생성 CLI 도구 추가
 
 --- PR Body ---
 ## Why
-- ...
+- `git status`와 `git diff` 결과를 바탕으로 AI(Google Gemini)를 활용해 커밋 메시지와 Pull Request 초안을 자동으로 생성하기 위함입니다.
+- 개발자가 커밋과 PR 작성에 소요되는 시간을 줄이고 일관된 형식을 유지하도록 돕기 위해 구현되었습니다.
 
 ## What
-- ...
+- README.md 파일에 프로그램 소개, 요구 환경, 설치 및 실행 방법, 환경변수 설정, 명령 및 옵션 등을 작성했습니다.
+- ai_client.py 파일에 Google Gemini API를 외부 패키지 없이(urllib 사용) 호출하는 기능과 오류 처리 로직을 구현했습니다.
+- git_collector.py 파일에 `git status`와 `git diff`를 실행하고 결과를 수집 및 파싱하는 로직을 추가했습니다.
+- main.py 파일에 commit과 pr 명령을 처리하는 CLI 진입점과 옵션 파서 기능을 구현했습니다.
+- message_rules.py 파일에 커밋/PR 생성을 위한 프롬프트와 결과 형식을 검사 및 보정하는 후처리 로직을 추가했습니다.
+- safe_mode.py 파일에 민감정보 마스킹 및 전송량 제한(최대 10개 파일, 200줄)을 수행하는 안전 모드 기능을 구현했습니다.
 
 ## How to Test
-- ...
+- 환경변수 `AI_API_KEY`에 유효한 Google AI Studio API Key를 설정합니다.
+- Git 저장소 루트 폴더에서 `python main.py commit` 명령을 실행해 커밋 메시지 생성을 확인합니다.
+- 작업 브랜치에서 커밋을 완료한 후 `python main.py pr` 명령을 실행해 PR 제목과 본문 초안 생성을 확인합니다.
+- `--safe-mode` 옵션을 추가하여 민감정보 마스킹 및 전송량 제한 기능이 정상 작동하는지 확인합니다.
 ----------------------
 ```
 
