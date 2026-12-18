@@ -1,49 +1,72 @@
 # AI 커밋 메시지 / PR 초안 생성 CLI
 
-## 1. 소개
+`git status`와 `git diff` 결과를 Google Gemini API로 보내 **커밋 메시지**와 **Pull Request 초안**을 생성하는 Python CLI 도구입니다.
 
-`git status`와 `git diff` 결과를 읽어 AI(Google Gemini)에게 보내고, 돌아온 글을 규칙에 맞게 다듬어 **커밋 메시지** 또는 **PR 제목/본문 초안**을 터미널에 출력하는 Python 프로그램입니다.
+## 목차
 
-동작 흐름:
+- [주요 기능](#주요-기능)
+- [동작 흐름](#동작-흐름)
+- [요구 환경](#요구-환경)
+- [설치 및 실행](#설치-및-실행)
+- [환경변수 설정](#환경변수-설정)
+- [사용법](#사용법)
+- [출력 예시](#출력-예시)
+- [프로젝트 구조](#프로젝트-구조)
+- [구현 상세](#구현-상세)
+- [오류 메시지](#오류-메시지)
+- [주의사항](#주의사항)
 
+## 주요 기능
+
+- **커밋 메시지 생성**: 커밋하지 않은 변경을 바탕으로 제목 1줄과 본문 불릿 1~2개를 작성
+- **PR 초안 생성**: `main` 브랜치 대비 변경을 바탕으로 제목과 Why / What / How to Test 본문을 작성
+- **형식 검증**: 제목 길이, 필수 섹션, 불릿 수를 검사하고 규칙에 맞게 보정
+- **안전 모드**: API Key, 비밀번호, 이메일을 가리고 전송량을 제한 (`--safe-mode`)
+
+결과는 터미널에 출력만 합니다. `git commit`, `git push`, PR 생성은 실행하지 않습니다.
+
+## 동작 흐름
+
+```mermaid
+flowchart TD
+    A["명령 실행<br/>commit 또는 pr"] --> B["① Git 변경 사항 수집"]
+    B --> C{"변경 사항 있음?"}
+    C -- "아니요" --> X["안내 메시지 출력 후 종료"]
+    C -- "예" --> D["② 마스킹, 전송량 제한<br/>(--safe-mode일 때만)"]
+    D --> E["③ 프롬프트 생성"]
+    E --> F["④ Gemini API 호출 (1회)"]
+    F -- "실패" --> Y["오류 원인 출력 후 종료"]
+    F -- "성공" --> G["⑤ 길이와 형식 검증, 보정"]
+    G --> H["⑥ 결과 출력"]
 ```
-git status / git diff 수집 → 프롬프트 조립 → Gemini API 1회 호출 → 후처리(길이·형식 보정) → 터미널 출력
-```
 
-- 이 도구는 결과를 **출력만** 합니다. `git commit`, `git push`, PR 생성은 하지 않습니다.
-- 1회 실행에 AI 호출은 1회입니다(재요청 없음).
-
-## 2. 요구 환경
+## 요구 환경
 
 - Python 3.10 이상
 - Git
-- 외부 패키지 없음(표준 라이브러리만 사용). `pip install`이 필요 없습니다.
+- Google Gemini API Key
+- 외부 패키지 없음 (Python 표준 라이브러리만 사용)
 
-## 3. 설치 및 실행 방법
+## 설치 및 실행
 
 ```bash
 git clone https://github.com/khm0403/B3-2.git
-cd B3-2
 
-# 커밋 메시지를 만들고 싶은 Git 저장소의 루트(.git이 있는 폴더)로 이동한 뒤 실행
+# 대상 프로젝트의 루트 폴더(.git이 있는 폴더)에서 실행
 cd /path/to/my-project
 python /path/to/B3-2/main.py commit
 ```
 
-- macOS에서 `python` 명령이 없으면 `python3`을 쓰세요.
-- 반드시 **Git 저장소의 루트 폴더**에서 실행해야 합니다. 저장소가 아니거나 하위 폴더이면 오류 메시지를 출력하고 끝납니다.
+- macOS에서 `python` 명령이 없으면 `python3`을 사용합니다.
+- Git 저장소의 루트 폴더가 아니면 오류 메시지를 출력하고 종료합니다.
 
-## 4. 환경변수(API Key) 설정
+## 환경변수 설정
 
-1. [Google AI Studio](https://aistudio.google.com/)에서 API Key를 발급받습니다.
-2. 환경변수 `AI_API_KEY`에 키를 넣습니다. (Google 문서의 기본 이름은 `GEMINI_API_KEY`이지만, 이 프로그램은 `AI_API_KEY`만 읽습니다.)
+[Google AI Studio](https://aistudio.google.com/)에서 API Key를 발급받아 환경변수 `AI_API_KEY`에 설정합니다.
 
 ```bash
-# macOS / Linux (현재 터미널에서만 유지)
+# macOS / Linux
 export AI_API_KEY="YOUR_KEY"
-
-# 매번 입력하기 싫다면 ~/.zshrc 에 위 export 줄을 추가한 뒤
-source ~/.zshrc
 ```
 
 ```powershell
@@ -56,62 +79,61 @@ $env:AI_API_KEY="YOUR_KEY"
 set AI_API_KEY=YOUR_KEY
 ```
 
-- **키를 코드나 커밋에 넣지 마세요.** 이 프로그램은 키를 환경변수에서만 읽고, 화면이나 로그에 출력하지 않습니다.
-- 키는 요청 주소(URL)가 아니라 요청 헤더(`x-goog-api-key`)로 보냅니다.
+설정은 현재 터미널 창에서만 유지됩니다. API Key를 코드나 커밋에 포함하지 마세요.
 
-## 5. 명령과 옵션
-
-| 명령 | 하는 일 | 비교 대상 |
-|---|---|---|
-| `commit` | 커밋 메시지 생성 | 아직 커밋하지 않은 변경(스테이징 여부 무관, 새 파일 포함) |
-| `pr` | PR 제목/본문 생성 | `git diff main...HEAD` (main 브랜치 대비 현재 브랜치의 커밋된 변경) |
-
-| 옵션 | 기본값 | 설명 |
-|---|---|---|
-| `--model` | `gemini-3.5-flash-lite` | 사용할 Gemini 모델 |
-| `--temperature` | `1.0` | 0.0~2.0. 결과의 다양성 |
-| `--max-tokens` | `2048` | AI 응답의 최대 토큰 수 |
-| `--safe-mode` | 꺼짐 | 민감정보 마스킹 + 최대 10개 파일/200줄만 전송 |
-
-옵션은 명령 뒤에 씁니다. 예) `python main.py commit --temperature 0.2`
-
-**temperature**
-- 낮을수록(예: 0.2) 같은 변경에 비슷한 문장이 나오고, 높을수록(예: 1.5) 표현이 다양해집니다.
-- 기본값을 1.0으로 둔 이유: Google 공식 문서가 Gemini 3 계열(3.6 미만)에서는 temperature를 기본값(1.0)으로 두라고 권합니다(낮추면 성능이 떨어질 수 있음).
-- Gemini 3.6 이상 / Gemini 4 계열 모델은 temperature를 무시합니다. 이런 모델을 `--model`로 고르면 `--temperature`는 효과가 없습니다.
-
-**max_tokens와 '생각(thinking) 토큰' 주의**
-- 최근 Gemini 모델은 답을 쓰기 전에 내부적으로 '생각'을 하는데, 이 생각에 쓰인 토큰도 `--max-tokens` 한도와 요금에 포함됩니다.
-- 한도를 너무 작게 잡으면 생각만 하다가 한도에 걸려 **답이 비거나 잘릴 수 있습니다.** 이때 프로그램이 원인과 함께 `--max-tokens`를 늘리라고 안내합니다.
-- 그래서 기본값을 넉넉한 2048로 두었습니다. 한도는 상한일 뿐이고 실제 사용한 만큼만 요금이 나옵니다.
-- 기본 모델 `gemini-3.5-flash-lite`는 생각 수준 기본값이 가장 낮은 `minimal`입니다.
-
-> 모델 이름과 위 내용은 **2026-12-04**에 Google 공식 문서로 확인했습니다. 모델 이름은 바뀔 수 있으니 오류(404)가 나면 AI Studio에서 현재 모델 이름을 확인하세요. 모델별 토큰 한도와 무료 등급 요청 한도는 확인하지 못했으니 AI Studio에서 확인하세요.
-
-## 6. 커밋/PR 생성 명령 사용 예시
-
-아래 예시의 `main.py`는 이 도구가 있는 경로(예: `/path/to/B3-2/main.py`)로 바꿔 쓰세요. 실행 위치는 3절처럼 대상 저장소의 루트입니다.
+## 사용법
 
 ```bash
 # 커밋 메시지 생성
 python main.py commit
 
-# PR 초안 생성 (main이 아닌 작업 브랜치에서, 커밋한 뒤 실행)
+# PR 초안 생성 (작업 브랜치에서 커밋한 뒤 실행)
 python main.py pr
 
-# 민감정보를 가리고 전송량을 줄여서 실행
+# 안전 모드
 python main.py commit --safe-mode
 
-# 더 일관된 문장을 원할 때
-python main.py commit --temperature 0.2
-
-# 다른 모델 사용
-python main.py pr --model gemini-3.5-flash-lite --max-tokens 4096
+# 모델과 파라미터 지정
+python main.py pr --model gemini-3.5-flash-lite --temperature 0.2 --max-tokens 4096
 ```
 
-## 7. 출력 예시
+`main.py`는 이 도구가 있는 경로(예: `/path/to/B3-2/main.py`)로 바꿔 입력합니다.
 
-### 커밋 메시지 (실제 실행 결과)
+### 명령
+
+| 명령 | 생성 결과 | 비교 대상 |
+|---|---|---|
+| `commit` | 커밋 제목, 본문 | 커밋하지 않은 변경 (`git diff --cached` + `git diff`) |
+| `pr` | PR 제목, 본문 | `main`에서 갈라진 뒤 커밋한 변경 (`git diff main...HEAD`) |
+
+```mermaid
+flowchart LR
+    M["main에서<br/>갈라진 지점"] --> C1
+    subgraph PR["pr의 비교 범위"]
+        C1["작업 브랜치<br/>커밋 1"] --> C2["작업 브랜치<br/>커밋 2 (최신)"]
+    end
+    C2 -.-> W1
+    subgraph CM["commit의 비교 범위"]
+        W1["커밋하지<br/>않은 변경"]
+    end
+```
+
+### 옵션
+
+| 옵션 | 기본값 | 설명 |
+|---|---|---|
+| `--model` | `gemini-3.5-flash-lite` | 사용할 Gemini 모델 |
+| `--temperature` | `1.0` | 표현의 다양성 (0.0~2.0). 낮을수록 일관된 문장, 높을수록 다양한 문장 |
+| `--max-tokens` | `2048` | 응답의 최대 토큰 수. 작으면 응답이 잘리거나 비어 있을 수 있음 |
+| `--safe-mode` | 꺼짐 | 민감정보 마스킹, 최대 10개 파일/200줄만 전송 |
+
+옵션은 명령 뒤에 입력합니다.
+
+## 출력 예시
+
+아래는 실제 실행 결과입니다.
+
+### 커밋 메시지
 
 ```
 $ python3 main.py commit
@@ -130,7 +152,7 @@ feat: CLI 도구 핵심 모듈 및 문서 추가
 ----------------------
 ```
 
-### PR 초안 (실제 실행 결과)
+### PR 초안
 
 ```
 $ python3 main.py pr
@@ -165,7 +187,7 @@ feat: AI 기반 커밋 메시지 및 PR 초안 생성 CLI 도구 추가
 ----------------------
 ```
 
-### 변경 사항이 없을 때 (실제 실행 결과)
+### 변경 사항이 없을 때
 
 ```
 $ python3 main.py commit
@@ -173,7 +195,7 @@ $ python3 main.py commit
 [INFO] 변경 사항이 없습니다. 커밋 메시지를 생성하지 않고 종료합니다.
 ```
 
-### API Key가 없을 때 (실제 실행 결과)
+### API Key가 없을 때
 
 ```
 $ python3 main.py commit
@@ -184,66 +206,127 @@ $ python3 main.py commit
   예) export AI_API_KEY="YOUR_KEY"   (Windows PowerShell: $env:AI_API_KEY="YOUR_KEY")
 ```
 
-## 8. 형식 규칙과 오류 메시지
+## 프로젝트 구조
 
-AI 결과가 규칙을 어기면 **다시 요청하지 않고** 프로그램이 직접 다듬은 뒤 `[WARN]`으로 알려 줍니다.
+```mermaid
+flowchart TD
+    M["main.py<br/>옵션 해석, 순서 진행, 출력"]
+    M --> G["git_collector.py<br/>Git 변경 사항 수집"]
+    M --> S["safe_mode.py<br/>마스킹, 전송량 제한"]
+    M --> R["message_rules.py<br/>프롬프트, 후처리"]
+    M --> A["ai_client.py<br/>Gemini API 호출"]
+    G <--> GIT[("로컬<br/>Git 저장소")]
+    A <--> AI(["Gemini 서버"])
+```
 
-| 대상 | 규칙 | 어겼을 때 |
+| 파일 | 주요 함수 | 역할 |
 |---|---|---|
-| 커밋 제목 | 1줄, 50자 권장 · 최대 72자 | 72자 초과는 잘라냄, 50자 초과는 경고만 |
-| 커밋 본문 | 핵심 변경 불릿 1~2개 | 3개 이상이면 앞의 2개만 남김, 없으면 `- 변경 파일: ...` 추가 |
-| PR 제목 | 1줄, 최대 80자 | 80자 초과는 잘라냄 |
-| PR 본문 | `## Why` / `## What` / `## How to Test`, 각 불릿 1개 이상 | 헤더 철자·순서를 맞춰 다시 조립, 빈 섹션은 기본 문구로 채움, 다른 섹션은 제외 |
+| `main.py` | `run_commit`, `run_pr`, `call_ai` | 명령과 옵션 해석, 전체 흐름 진행, 결과 출력 |
+| `git_collector.py` | `get_status`, `get_commit_diff`, `get_pr_diff` | `git status`, `git diff` 실행과 결과 정리 |
+| `safe_mode.py` | `mask_sensitive`, `limit_diff` | 민감정보 마스킹, 전송량 제한 |
+| `message_rules.py` | `build_commit_prompt`, `build_pr_prompt`, `format_commit`, `format_pr` | 프롬프트 생성, 결과 검증과 보정 |
+| `ai_client.py` | `get_api_key`, `generate_text`, `describe_http_error` | API Key 확인, REST API 호출, 오류 변환 |
 
-오류가 나면 `[ERROR]`와 원인을 출력하고 종료합니다(종료코드 1). 자주 보는 경우:
+## 구현 상세
 
-| 메시지 | 해결 |
+### Git 변경 사항 수집
+
+`subprocess`로 Git 명령을 실행하고 출력을 문자열로 받습니다. 사용하는 명령은 `git status`와 `git diff`뿐입니다.
+
+- 추적되지 않은 새 파일은 `git diff`에 나오지 않으므로, `commit`은 `git status`의 파일 목록도 함께 전송합니다. 이 경우 파일 내용은 전송되지 않으며, 내용까지 반영하려면 먼저 `git add`를 실행합니다.
+- 변경 사항이 없으면 API를 호출하지 않고 종료합니다.
+
+### 프롬프트
+
+| 구분 | 내용 |
 |---|---|
-| Git 저장소가 아닙니다 / 프로젝트 루트에서 실행 | `.git`이 있는 폴더에서 실행 |
-| `'main' 브랜치와 비교할 수 없습니다` | 로컬에 `main` 브랜치가 있는지, 현재 브랜치에 커밋이 있는지 확인 |
-| `AI_API_KEY 환경변수가 설정되지 않았습니다` | 4절대로 키 설정 |
-| 인증 실패 / 인증·권한 실패 | 키 값과 AI Studio의 키 상태 확인 |
-| 모델을 찾을 수 없습니다(404) | `--model` 이름 확인 |
-| 요청 한도를 초과했습니다(429) | 잠시 후 다시 실행 |
-| 네트워크 오류 / 응답 시간 초과 | 인터넷 연결 확인 |
-| `--max-tokens` 한도에 걸려 비어 있습니다 | `--max-tokens` 값을 늘림 |
+| 시스템 지시문 (고정) | 역할, 출력 형식, 길이 제한, diff에 없는 내용 작성 금지 |
+| 사용자 프롬프트 (매번 생성) | 현재 브랜치, 변경 파일 목록, diff |
 
-## 9. 주의사항
+### Gemini API 호출
 
-**생성 결과는 초안입니다.** 반드시 직접 읽고 고친 뒤 커밋하거나 PR에 붙여 넣으세요. 이 도구는 commit/push를 하지 않습니다.
+`urllib`으로 REST API를 직접 호출합니다.
 
-**민감정보**
-- 실행하면 `git status`의 파일 목록과 `git diff` 내용이 **외부(Google Gemini API)로 전송됩니다.** 비밀번호, API Key, 개인정보가 diff에 들어 있지 않은지 먼저 확인하세요.
-- 추적 안 된 새 파일(`??`)은 **이름만** 전송됩니다. 내용은 `git add`한 뒤 실행해야 diff에 포함되어 전달됩니다.
-- 무료 등급에서 보낸 데이터의 사용 범위는 Google 약관을 확인하는 것을 권장합니다.
-- `--safe-mode`를 켜면 다음을 적용합니다. (마스킹을 먼저, 자르기를 나중에 합니다.)
-  - (A) 마스킹: 아래 패턴을 가린 뒤 전송합니다.
+```mermaid
+sequenceDiagram
+    participant P as main.py
+    participant C as ai_client.py
+    participant G as Gemini 서버
+    P->>C: 프롬프트와 옵션 전달
+    C->>G: POST generateContent (키는 헤더, 프롬프트는 JSON 본문)
+    alt 성공
+        G-->>C: 200 응답 JSON
+        C-->>P: 생성된 텍스트
+    else 실패
+        G-->>C: 오류 코드 (400, 401, 429 등)
+        C-->>P: 원인을 담은 한국어 메시지
+    end
+```
 
-    | 대상 | 예 | 바뀌는 값 |
-    |---|---|---|
-    | Google API Key | `AIza...`(39자), `AQ....` | `[MASKED_API_KEY]` |
-    | `sk-` 형 API Key | `sk-abc...` | `[MASKED_API_KEY]` |
-    | 이름에 api_key/secret/token/password가 들어간 `키=값`, `키: 값` | `AI_API_KEY="abcd1234"`, `"apiKey": "..."`, `DB_PASSWORD=...`, `access_token = '...'` | `AI_API_KEY=[MASKED]` (따옴표까지 값 전체를 바꿈) |
-    | 이메일 | `user@example.com` | `[MASKED_EMAIL]` |
+- 엔드포인트: `https://generativelanguage.googleapis.com/v1beta/models/{모델 이름}:generateContent`
+- 인증: API Key를 URL이 아닌 `x-goog-api-key` 헤더로 전송
+- 응답 위치: `candidates[0].content.parts[].text`
+- 제한 시간: 60초, 재시도 없음
 
-  - (B) 전송량 제한: diff를 앞에서부터 최대 **10개 파일, 200줄**까지만 보냅니다. 수치는 고정입니다.
-    줄이는 것은 diff뿐이며, 파일 이름 목록(commit의 git status 목록, pr의 변경 파일 목록)은 마스킹만 하고 전부 전송합니다.
-  - 마스킹은 완벽하지 않습니다. `token = get_token()` 같은 일반 코드도 가려질 수 있고(오탐), 위 패턴에 없는 형태의 비밀은 가려지지 않습니다(미탐).
+요청 본문:
 
-**비용과 요청 횟수**
-- 1회 실행에 API 호출은 1회입니다. 로그의 `[INFO] AI API 호출 횟수: 1회`로 확인할 수 있습니다.
-- 무료 등급에는 요청 횟수 한도가 있고, 유료 등급은 보낸 토큰(diff 크기)과 받은 토큰(생각 토큰 포함)만큼 요금이 나옵니다.
-- lock 파일처럼 큰 diff는 토큰과 비용을 크게 늘립니다. 이럴 때는 `--safe-mode`로 전송량을 줄이세요.
+```json
+{
+  "systemInstruction": { "parts": [{ "text": "시스템 지시문" }] },
+  "contents": [{ "role": "user", "parts": [{ "text": "사용자 프롬프트" }] }],
+  "generationConfig": { "temperature": 1.0, "maxOutputTokens": 2048 }
+}
+```
 
-**기타**
-- macOS에서 python.org 설치판을 쓰는데 네트워크 오류에 `CERTIFICATE_VERIFY_FAILED`가 보이면, Python 폴더의 `Install Certificates.command`를 실행하세요.
+기본값 선택 근거 (2026-12-04 Google 공식 문서 기준):
 
-## 10. 파일 구조
+- `temperature` 1.0: Gemini 3 계열(3.6 미만)의 권장값. Gemini 3.6 이상과 Gemini 4 계열은 이 값을 무시합니다.
+- `max_tokens` 2048: 모델이 내부 추론에 쓰는 토큰도 한도에 포함되므로 여유 있게 설정했습니다.
 
-| 파일 | 역할 |
-|---|---|
-| `main.py` | 시작 파일. 옵션 해석, commit/pr 흐름 진행, 로그와 결과 출력 |
-| `git_collector.py` | `git status` / `git diff` 실행과 결과 정리, 저장소 루트 확인 |
-| `safe_mode.py` | `--safe-mode`: 민감정보 마스킹, 10개 파일/200줄 제한 |
-| `ai_client.py` | API Key 읽기, Gemini API 호출, 오류를 한국어 메시지로 변환 |
-| `message_rules.py` | AI에 주는 규칙(프롬프트)과, 결과를 규칙에 맞게 다듬는 후처리 |
+### 형식 검증과 보정
+
+규칙을 어긴 결과는 API를 다시 호출하지 않고 후처리로 보정하며, 보정한 내용은 `[WARN]`으로 출력합니다.
+
+| 대상 | 규칙 | 보정 방법 |
+|---|---|---|
+| 커밋 제목 | 1줄, 50자 권장, 최대 72자 | 72자 초과 시 자름, 50자 초과 시 경고 |
+| 커밋 본문 | 불릿 1~2개 | 3개 이상이면 앞의 2개만 사용, 없으면 변경 파일 목록으로 대체 |
+| PR 제목 | 1줄, 최대 80자 | 80자 초과 시 자름 |
+| PR 본문 | `## Why`, `## What`, `## How to Test`에 각각 불릿 1개 이상 | 정해진 순서로 재조립, 빈 섹션은 기본 문구로 대체 |
+
+### 안전 모드
+
+마스킹을 먼저 적용한 뒤 diff를 최대 10개 파일, 200줄로 줄입니다. 파일 이름 목록은 마스킹만 적용하고 모두 전송합니다.
+
+| 마스킹 대상 | 예 | 결과 |
+|---|---|---|
+| Google API Key | `AIza...`(39자), `AQ....` | `[MASKED_API_KEY]` |
+| `sk-` 형 API Key | `sk-abc...` | `[MASKED_API_KEY]` |
+| 이름에 api_key, secret, token, password가 포함된 값 | `DB_PASSWORD=supersecret1` | `DB_PASSWORD=[MASKED]` |
+| 이메일 | `user@example.com` | `[MASKED_EMAIL]` |
+
+`token = get_token()` 같은 일반 코드도 가려질 수 있으며, 위 패턴에 없는 민감정보는 가려지지 않습니다.
+
+## 오류 메시지
+
+| 상황 | 메시지 | 해결 방법 |
+|---|---|---|
+| Git 저장소가 아님 | 현재 폴더는 Git 저장소가 아닙니다 | `.git`이 있는 폴더에서 실행 |
+| `main` 브랜치 없음 | 'main' 브랜치와 비교할 수 없습니다 | 로컬 `main` 브랜치 확인 |
+| API Key 없음 | AI_API_KEY 환경변수가 설정되지 않았습니다 | [환경변수 설정](#환경변수-설정) 참고 |
+| API Key 오류 (400, 401, 403) | 인증 실패, 인증/권한 실패 | 키 값과 AI Studio의 키 상태 확인 |
+| 모델 없음 (404) | 모델을 찾을 수 없습니다 | `--model` 값 확인 |
+| 요청 한도 초과 (429) | 요청 한도를 초과했습니다 | 잠시 후 다시 실행 |
+| 서버 오류 (500 이상) | AI 서버 오류 | 잠시 후 다시 실행 |
+| 네트워크 오류 | 네트워크 오류, 응답 시간이 초과되었습니다 | 인터넷 연결 확인 |
+| 빈 응답 | --max-tokens 한도에 걸려 비어 있습니다 | `--max-tokens` 값 증가 |
+
+macOS에서 `CERTIFICATE_VERIFY_FAILED` 오류가 나면 Python 설치 폴더의 `Install Certificates.command`를 실행합니다.
+
+종료 코드: 성공 또는 변경 없음 `0`, 실행 오류 `1`, 옵션 오류 `2`
+
+## 주의사항
+
+- **생성 결과는 초안입니다.** 내용을 검토하고 수정한 뒤 적용하세요.
+- **변경 내용이 외부로 전송됩니다.** 파일 목록과 diff가 Google Gemini API로 전송되므로 민감정보가 포함되지 않았는지 확인하고, 필요하면 `--safe-mode`를 사용하세요.
+- **비용과 요청 한도를 확인하세요.** 1회 실행당 API를 최대 1회 호출합니다. 무료 등급에는 요청 한도가 있고, 유료 등급은 입력과 출력 토큰만큼 요금이 부과됩니다. 변경을 작은 단위로 나누면 비용을 줄일 수 있습니다.

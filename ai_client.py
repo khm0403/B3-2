@@ -57,7 +57,7 @@ def server_message(body_text: str) -> str:
 def describe_http_error(code: int, body_text: str, model: str) -> str:
     """HTTP 오류 코드를 원인이 담긴 한국어 메시지로 바꾼다."""
     if code == 400 and ("API_KEY_INVALID" in body_text or "API key not valid" in body_text):
-        # Gemini 는 잘못된 키에 401 이 아니라 400 을 돌려준다.
+        # Gemini 는 잘못된 키에 401 대신 400 을 돌려주기도 한다.
         return "인증 실패: API Key가 올바르지 않습니다. AI_API_KEY 값을 확인해 주세요."
     if code == 400:
         return (
