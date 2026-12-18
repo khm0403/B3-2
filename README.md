@@ -22,12 +22,12 @@ git status / git diff 수집 → 프롬프트 조립 → Gemini API 1회 호출 
 ## 3. 설치 및 실행 방법
 
 ```bash
-git clone <이 저장소 주소>
-cd <저장소 폴더>
+git clone https://github.com/khm0403/B3-2.git
+cd B3-2
 
 # 커밋 메시지를 만들고 싶은 Git 저장소의 루트(.git이 있는 폴더)로 이동한 뒤 실행
 cd /path/to/my-project
-python /path/to/<저장소 폴더>/main.py commit
+python /path/to/B3-2/main.py commit
 ```
 
 - macOS에서 `python` 명령이 없으면 `python3`을 쓰세요.
@@ -90,7 +90,7 @@ set AI_API_KEY=YOUR_KEY
 
 ## 6. 커밋/PR 생성 명령 사용 예시
 
-아래 예시의 `main.py`는 이 도구가 있는 경로(예: `/path/to/<저장소 폴더>/main.py`)로 바꿔 쓰세요. 실행 위치는 3절처럼 대상 저장소의 루트입니다.
+아래 예시의 `main.py`는 이 도구가 있는 경로(예: `/path/to/B3-2/main.py`)로 바꿔 쓰세요. 실행 위치는 3절처럼 대상 저장소의 루트입니다.
 
 ```bash
 # 커밋 메시지 생성
